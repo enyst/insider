@@ -27,12 +27,26 @@ Then, in the browser it opens:
 5. Open **Insider → Projects**, press **New project**, and send the Cat a plan.
 
 Canvas also has native Projects pages; installing Insider adds the Cat interface.
-Realtime Voice is separate: as of the check above, its Agent Server broker is
-still draft [SDK #5180](https://github.com/OpenHands/software-agent-sdk/pull/5180).
-The `main` setup above supports typed Cat conversations but does not include that
-broker. Testing Voice requires an isolated SDK checkout containing both current
-Projects and the Voice changes, plus the [provider setup](../README.md#provider-setup-and-verification).
-The draft Voice branch alone predates the merged Projects work.
+The setup above supports **typed Cat conversations**. **Talk is unavailable on
+current Canvas main**: the App requires `host.registerCompanion` to keep call
+controls accessible when navigating away, and main does not provide it. Main
+also lacks the context-change signal used for regular-view compaction.
+
+Voice requires both a compatible Canvas host and the Agent Server broker in
+draft [SDK #5180](https://github.com/OpenHands/software-agent-sdk/pull/5180), plus
+[provider setup](../README.md#provider-setup-and-verification). That SDK branch
+was refreshed from main on 6 December 2026 and includes merged Projects, but the
+SDK refresh does not restore the missing Canvas capability.
+
+Canvas deliberately removed the Insider hooks before Projects merged
+([removal commit](https://github.com/OpenHands/OpenHands/commit/cecdbf49b338a2222ebf0d6dfb4fec7798a097f2)).
+The historical
+[`claude/project-thread-7vii29-insider-hooks-archive`](https://github.com/OpenHands/OpenHands/tree/claude/project-thread-7vii29-insider-hooks-archive)
+branch preserves them; it is not a verified current Voice setup. Do not combine
+that archive with current SDK main and assume compatibility. See
+[Voice prerequisites](../README.md#voice-prerequisites) for the missing host APIs
+and [SDK #5515](https://github.com/OpenHands/software-agent-sdk/issues/5515) for
+integration tracking.
 
 For now, agents only 👍 a mid-task "wait, actually" if the repo's AGENTS.md asks them to
 (commit it, since workers run in git worktrees):
