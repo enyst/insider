@@ -168,7 +168,9 @@ Drafts survive navigation while the App remains active. They are not saved
 across browser reloads, App disablement, or backend switches. If a send has an
 uncertain outcome, inspect the saved conversation before sending again. Leaving
 the page stops its history polling without cancelling work already accepted by
-the server. Away from Projects, the companion checks the Cat's status every
+the server. A new Cat's first submitted message also finishes sending if you
+navigate while its project is being created, as long as the App remains active.
+Away from Projects, the companion checks the Cat's status every
 2.5 seconds while running, or every 10 seconds otherwise.
 
 ## Voice

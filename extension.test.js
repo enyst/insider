@@ -2307,6 +2307,154 @@ describe("Insider Cat App", () => {
           call.path === "/api/conversations" && call.method === "POST",
       ),
     ).toHaveLength(1);
+    expect(await firstCatRequest(app)).toContain("Start once.");
+  });
+
+  it.each(["project", "controller-read"])(
+    "delivers the first request once after navigating during %s creation",
+    async (pendingStep) => {
+      const project = {
+        id: "77777777-7777-4777-8777-777777777777",
+        name: "Start once.",
+        coordinator_conversation_id: controller.id,
+      };
+      let resolveStep;
+      let delayed = false;
+      const app = mountApp({
+        request: ({ path, method }) => {
+          if (path === "/api/projects" && method === "POST") {
+            if (pendingStep === "project")
+              return new Promise((resolve) => {
+                resolveStep = () => resolve(project);
+              });
+            return project;
+          }
+          if (
+            pendingStep === "controller-read" &&
+            path === `/api/conversations/${controller.id}` &&
+            method === "GET" &&
+            !delayed
+          ) {
+            delayed = true;
+            return new Promise((resolve) => {
+              resolveStep = () => resolve(controller);
+            });
+          }
+        },
+      });
+      await waitFor(() =>
+        expect(find(app, "workspace").value).toBe(worker.workspace.working_dir),
+      );
+      draft(app, "Start once.");
+      click(app, "send");
+      await waitFor(() => expect(resolveStep).toBeTypeOf("function"));
+      app.remount();
+      await waitFor(() => expect(find(app, "send").disabled).toBe(true));
+      resolveStep();
+      await waitFor(() => expect(find(app, "send").disabled).toBe(false));
+
+      const sends = app.request.mock.calls
+        .map(([call]) => call)
+        .filter(
+          (call) =>
+            call.method === "POST" &&
+            call.path === `/api/conversations/${controller.id}/events`,
+        );
+      expect(sends).toHaveLength(1);
+      expect(sends[0].body).toMatchObject({ role: "user", run: true });
+      expect(sends[0].body.content[0].text).toContain("Start once.");
+      expect(sends[0].body.content[0].text).toContain(project.id);
+      expect(find(app, "draft").value).toBe("");
+      expect(find(app, "open-controller").hidden).toBe(false);
+      expect(app.host.navigate).not.toHaveBeenCalled();
+      expect(
+        app.request.mock.calls.filter(
+          ([call]) => call.method === "POST" && call.path === "/api/projects",
+        ),
+      ).toHaveLength(1);
+    },
+  );
+
+  it("keeps an uncertain first send visible after page navigation", async () => {
+    let resolveProject;
+    const app = mountApp({
+      request: ({ path, method }) => {
+        if (path === "/api/projects" && method === "POST")
+          return new Promise((resolve) => {
+            resolveProject = () =>
+              resolve({
+                id: "77777777-7777-4777-8777-777777777777",
+                name: "Start once.",
+                coordinator_conversation_id: controller.id,
+              });
+          });
+        if (
+          path === `/api/conversations/${controller.id}/events` &&
+          method === "POST"
+        )
+          throw new Error("Connection lost after sending");
+      },
+    });
+    await waitFor(() =>
+      expect(find(app, "workspace").value).toBe(worker.workspace.working_dir),
+    );
+    draft(app, "Start once.");
+    click(app, "send");
+    await waitFor(() => expect(resolveProject).toBeTypeOf("function"));
+    app.remount();
+    resolveProject();
+    await waitFor(() =>
+      expect(app.container.textContent).toContain(
+        "Check the conversation before sending again",
+      ),
+    );
+    expect(find(app, "send").disabled).toBe(true);
+    expect(find(app, "new-cat").disabled).toBe(true);
+    expect(find(app, "draft").value).toBe("Start once.");
+    expect(find(app, "open-controller").hidden).toBe(false);
+    expect(
+      app.request.mock.calls.filter(
+        ([call]) =>
+          call.method === "POST" &&
+          call.path === `/api/conversations/${controller.id}/events`,
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("stops the pending first send when the whole App is disposed", async () => {
+    let resolveProject;
+    const app = mountApp({
+      request: ({ path, method }) => {
+        if (path === "/api/projects" && method === "POST")
+          return new Promise((resolve) => {
+            resolveProject = () =>
+              resolve({
+                id: "77777777-7777-4777-8777-777777777777",
+                name: "Start once.",
+                coordinator_conversation_id: controller.id,
+              });
+          });
+      },
+    });
+    await waitFor(() =>
+      expect(find(app, "workspace").value).toBe(worker.workspace.working_dir),
+    );
+    draft(app, "Start once.");
+    click(app, "send");
+    await waitFor(() => expect(resolveProject).toBeTypeOf("function"));
+    app.cleanup();
+    resolveProject();
+    // Let the settled request finish its microtasks after App disposal.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(
+      app.request.mock.calls.some(
+        ([call]) =>
+          call.method === "POST" &&
+          /\/api\/conversations\/[^/]+\/events$/.test(call.path),
+      ),
+    ).toBe(false);
+    expect(app.host.navigate).not.toHaveBeenCalled();
+    expect(app.container.childElementCount).toBe(0);
   });
 
   it("finds controllers on later pages and requires a choice when more than one exists", async () => {
