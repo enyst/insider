@@ -1890,7 +1890,10 @@ export function activate(host) {
                     throw error;
                   }
                 }
-                if (!alive) return;
+                // Once submitted, creation and its first message belong to
+                // the App, not this page. Navigation can replace the page
+                // while the same backend's request is still in flight.
+                if (disposed) return;
                 if (project) {
                   // Known now, as a reserved id is: a failed read below
                   // leaves the Cat to be found again, not lost.
@@ -1916,10 +1919,13 @@ export function activate(host) {
               rememberController();
               controllers = unique([...controllers, info]);
               if (project) {
-                if (!alive) return;
+                if (disposed) return;
                 if (project.id) {
-                  projectNamesByCat.set(idKey(info.id), project.name);
-                  setBoardProject(project);
+                  state.project = { id: project.id, name: project.name };
+                  if (alive) {
+                    projectNamesByCat.set(idKey(info.id), project.name);
+                    setBoardProject(project);
+                  }
                 }
                 // The coordinator starts idle; the first request follows.
                 await request(`${detailPath(info.id)}/events`, "POST", {
@@ -2145,6 +2151,8 @@ export function activate(host) {
             notice(savedMutationNotice());
         };
         syncCurrent = synchronize;
+        // A pending send may settle between page disposal and this mount.
+        synchronize();
         const dispose = () => {
           if (!alive) return;
           alive = false;
