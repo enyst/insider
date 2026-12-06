@@ -6,8 +6,10 @@ Your friendly companion for steering your coding projects in Agent Canvas.
 
 Insider Cat is an assistant that lives in Agent Canvas. It has its own
 conversation, so you can talk to it directly, and it helps you organize your
-projects and coordinate the other conversations working on them. It can also
-respond by voice. It sits alongside SmolPaws as a separate helper — not a copy,
+projects and coordinate the other conversations working on them. Experimental
+Voice requires a compatible Canvas host and Agent Server; it is unavailable on
+current Canvas `main` ([prerequisites](#voice-prerequisites)). It sits alongside
+SmolPaws as a separate helper — not a copy,
 and not a second window into the same conversation — with its own context and
 capabilities.
 
@@ -34,22 +36,20 @@ agent profile. Canvas Apps do not support cloud backends.
 5. Type a message and click **Send**. Your first message creates and starts the
    Cat.
 
-Then try **Talk** for Voice ([setup](#voice)).
+This is the typed Cat setup. As checked on **6 December 2026**, Projects and
+Conversation reactions have merged into Canvas and Agent Server `main`
+([Canvas Projects #19495](https://github.com/OpenHands/OpenHands/pull/19495),
+[SDK Projects #6602](https://github.com/OpenHands/software-agent-sdk/pull/6602),
+[Canvas reactions #19503](https://github.com/OpenHands/OpenHands/pull/19503),
+[SDK reactions #6609](https://github.com/OpenHands/software-agent-sdk/pull/6609)).
+Projects remains behind the experimental `projects` flag. The App's `main`
+contains the 0.2.0-beta.1 release and subsequent fixes.
 
-`main` holds the 0.2.0-beta.1 **Projects** release and everything since, paired with
-[Canvas #19495](https://github.com/OpenHands/OpenHands/pull/19495)
-and [Agent Server #5180](https://github.com/OpenHands/software-agent-sdk/pull/5180).
-Projects (conversation sender, reactions, resolved state, the `ask` tag, and
-coordinator message copies) come from
-[Agent Server #6602](https://github.com/OpenHands/software-agent-sdk/pull/6602),
-behind the experimental `projects` flag.
-Voice sends spoken requests through the Agent Server's idle-only
-`POST .../voice/messages` from [#5180](https://github.com/OpenHands/software-agent-sdk/pull/5180);
-an Agent Server without it refuses to send them.
-See [CHANGELOG.md](CHANGELOG.md) for the release notes. Those Canvas and Agent
-Server PRs are not merged yet, so use builds of them, or pin a reviewed commit
-of this App that matches the builds you have. To build them from source, follow
-[docs/try-projects-locally.md](docs/try-projects-locally.md).
+**Talk is unavailable on current Canvas main**, even with the draft Voice broker
+installed. See [Voice prerequisites](#voice-prerequisites) before configuring a
+provider. To build the typed setup from source, follow
+[docs/try-projects-locally.md](docs/try-projects-locally.md); release notes are in
+[CHANGELOG.md](CHANGELOG.md).
 
 ## Install in Canvas
 
@@ -139,9 +139,9 @@ dependencies or run a build.
   approval controls.
 - `/condense` condenses the selected controller without changing its identity or
   starting another agent turn. Resolve running work or approval requests first.
-  Requesting compaction from the App or the updated regular Canvas view ends
-  that Cat's active voice call, even if compaction later fails. Click **Talk**
-  after it completes to load the current context. Opening the full Cat
+  When Voice is available on a compatible experimental host, requesting
+  compaction from the App ends that Cat's active call, even if compaction later
+  fails. Click **Talk** after it completes to load the current context. Opening the full Cat
   conversation and returning to its App page keeps the same conversation ID.
   Automatic call cleanup for regular-view compaction requires the host's
   `onConversationContextChangeRequested` capability. Without it, end voice
@@ -170,10 +170,41 @@ uncertain outcome, inspect the saved conversation before sending again. Leaving
 the page stops its history polling without cancelling work already accepted by
 the server. A new Cat's first submitted message also finishes sending if you
 navigate while its project is being created, as long as the App remains active.
-Away from Projects, the companion checks the Cat's status every
-2.5 seconds while running, or every 10 seconds otherwise.
+When companion support is available, the companion checks the Cat's status away
+from Projects every 2.5 seconds while running, or every 10 seconds otherwise.
 
 ## Voice
+
+### Voice prerequisites
+
+Checked **6 December 2026**: the App enables **Talk** only when Canvas exposes
+`host.registerCompanion`, which keeps call controls available outside the App
+page. Current Canvas `main` does not expose it. It also lacks
+`host.onConversationContextChangeRequested`, used to end a call before context
+compaction from the regular conversation view. Installing the App, configuring a
+provider, or adding the Voice broker alone does not supply these host APIs.
+
+The host hooks were deliberately removed before
+[Canvas #19495](https://github.com/OpenHands/OpenHands/pull/19495) merged
+([removal commit](https://github.com/OpenHands/OpenHands/commit/cecdbf49b338a2222ebf0d6dfb4fec7798a097f2)).
+The earlier implementation is preserved on
+[`claude/project-thread-7vii29-insider-hooks-archive`](https://github.com/OpenHands/OpenHands/tree/claude/project-thread-7vii29-insider-hooks-archive)
+for reference. That archive is not a verified current setup; no compatible
+successor host PR was found in this check. The separate
+[Apps conversation panels draft #20271](https://github.com/OpenHands/OpenHands/pull/20271)
+introduces a tab-scoped API, not these companion hooks.
+
+The Agent Server broker remains draft
+[SDK #5180](https://github.com/OpenHands/software-agent-sdk/pull/5180), refreshed
+from current SDK `main` on the date above. It includes Projects and requires the
+[provider setup below](#provider-setup-and-verification). Voice integration is
+tracked in [SDK #5515](https://github.com/OpenHands/software-agent-sdk/issues/5515).
+Until a compatible host is available and the combination is verified, use typed
+Cat conversations on current main. The following sections describe the
+experimental Voice flow and its dated verification, not availability in that
+typed setup.
+
+### Conversation flow
 
 The realtime model listens and speaks. The **saved OpenHands Cat** owns the
 conversation, reasons about requests, and runs the tools configured for that
