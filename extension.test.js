@@ -957,28 +957,44 @@ describe("Insider Cat work board", () => {
 
   it.each([
     [
-      '[Sent by "Lead" (conversation abc), the coordinator of your project, not by the person.]',
+      "[Sent by [Lead](conversation:abc), the coordinator of your project, not by the user.]",
+      "agent_message",
       "[Sent by",
       "Another conversation",
     ],
     [
-      '[Update from "Lead" (conversation abc), a conversation in your project, not from the person. It finished its turn; its final message follows.]',
+      "[Update from [Lead](conversation:abc), a conversation in your project, not from the user. It finished its turn; its final message follows.]",
+      "update",
       "[Update from",
       "Another conversation",
     ],
     [
-      '[Reply in "Lead" (conversation abc), a conversation in your project. Its final reply to the person follows.]',
+      "[Reply in [Lead](conversation:abc), a conversation in your project, to the user, who talks to it directly.]",
+      "reply_to_user",
       "[Reply in",
       "Another conversation",
     ],
     [
-      '[Message from the person in "Lead" (conversation abc), a conversation in your project. For your awareness: that conversation already has it and works on it, so do not forward or repeat it. The person\'s words follow.]',
-      "[Message from the person",
+      "[Message from the user in [Lead](conversation:abc), a conversation in your project. For your awareness: that conversation already has it and works on it, so do not forward or repeat it. The user's words follow.]",
+      "user_message",
+      "[Message from the user",
       "You, in another conversation",
+    ],
+    [
+      "[Reaction from the user in [Lead](conversation:abc), a conversation in your project. For your awareness.]",
+      "user_reaction",
+      "[Reaction from",
+      "You, in another conversation",
+    ],
+    [
+      "[Paused by the user: [Lead](conversation:abc), a conversation in your project that was working on your request.]",
+      "paused",
+      "[Paused by",
+      "Another conversation",
     ],
   ])(
     "labels a message another conversation sent and drops the agent header %#",
-    async (header, prefix, label) => {
+    async (header, kind, prefix, label) => {
       const app = mountApp({
         request: ({ path }) => {
           if (path.startsWith("/api/conversations/search"))
@@ -988,6 +1004,7 @@ describe("Insider Cat work board", () => {
               items: [
                 {
                   sender: `conversation:${worker.id.replace(/-/g, "")}`,
+                  sender_kind: kind,
                   llm_message: {
                     role: "user",
                     content: [
