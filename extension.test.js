@@ -206,7 +206,6 @@ describe("Insider Cat work board", () => {
     id: "44444444-4444-4444-8444-444444444444",
     title: "Build the release",
     execution_status: "running",
-    tags: { insidercat: controller.id, insiderrole: "worker" },
   };
   const idle = {
     ...worker,
@@ -343,7 +342,7 @@ describe("Insider Cat work board", () => {
     });
     await waitFor(() =>
       expect(app.container.querySelector(".cat-cards").textContent).toContain(
-        "This Cat's project has no other conversations yet.",
+        "No other conversations here yet.",
       ),
     );
     expect(groups(app)).toEqual([]);
@@ -669,7 +668,8 @@ describe("Insider Cat work board", () => {
     );
     find(app, "controller").value = controller.id;
     find(app, "controller").dispatchEvent(new Event("change"));
-    expect(note().hidden).toBe(true);
+    // A Cat without a project shows no work: the note says why.
+    expect(note().hidden).toBe(false);
   });
 
   it("brings new parts onto the board without Refresh", async () => {
@@ -808,7 +808,7 @@ describe("Insider Cat work board", () => {
     // The Cat's tagged workers are not a board: only a project is.
     await waitFor(() =>
       expect(app.container.querySelector(".cat-cards").textContent).toContain(
-        "This Cat's project has no other conversations yet.",
+        "No other conversations here yet.",
       ),
     );
     expect(groups(app)).toEqual([]);
@@ -2098,7 +2098,8 @@ describe("Insider Cat App", () => {
           app.container.querySelector('[data-role="projects-off"]').hidden,
         ).toBe(false),
       );
-      await waitFor(() => expect(find(app, "send").disabled).toBe(false));
+      // Send stays off: without Projects there is no Cat to start.
+      await waitFor(() => expect(find(app, "send").disabled).toBe(true));
       expect(find(app, "projects-settings").getAttribute("href")).toBe(
         "/settings/experimental",
       );

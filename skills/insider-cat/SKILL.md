@@ -19,7 +19,7 @@ does not establish that state. This skill supplies guidance, not tools or access
 Use the runtime context and available state tools to establish:
 
 - your controller conversation and its backend;
-- the project you coordinate, if any (the request context names it);
+- the project you coordinate (the request context names it);
 - the target conversation's backend and current status;
 - the tools actually attached to this conversation;
 - whether voice is connected, muted, or ended, when the host exposes that state.

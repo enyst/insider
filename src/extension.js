@@ -118,6 +118,8 @@ function requestBodySchema(schema, path) {
   );
 }
 
+// The coordinator takes the same launch fields as a conversation: a server
+// whose conversation route lacks them is too old for the Cat.
 function supportsControllerLaunch(schema) {
   const node = requestBodySchema(schema, "/api/conversations");
   return Boolean(
@@ -637,6 +639,8 @@ export function activate(host) {
             !discoveryReady ||
             state.uncertain ||
             state.controllerInvalid ||
+            // A new Cat starts a project: without Projects there is none.
+            (!state.controller && projectsOff) ||
             (!state.controller &&
               !state.newRequested &&
               (controllers.length > 1 || state.choosingProject));
@@ -646,10 +650,7 @@ export function activate(host) {
           action("new-cat").disabled =
             state.busy || state.uncertain || !discoveryReady;
           action("controller").disabled = state.busy || state.uncertain;
-          // A Cat's window belongs to its one project: choosing or starting
-          // another project happens on the project list.
-          role("projects-off").hidden =
-            !projectsOff || Boolean(state.controller);
+          role("projects-off").hidden = !projectsOff;
           role("picker").hidden =
             Boolean(state.controller) || state.newRequested;
           action("all-projects").hidden =

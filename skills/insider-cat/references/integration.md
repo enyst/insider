@@ -61,8 +61,8 @@ coordinate work; browser API availability is not equivalent to an agent tool.
 
 The App discovers controllers across all list pages, verifies their tags before
 sending follow-ups, and keeps requests bound to the host's owning backend.
-Creation reserves an ID before submission so a lost response can be investigated
-without blindly creating another conversation. A request receipt establishes
+The server picks a new Cat's id; after a lost response the App finds the Cat
+again by its tags instead of blindly creating another. A request receipt establishes
 acceptance, not task completion.
 
 The panel reads recent saved MessageEvents and FinishAction messages. It does
