@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   askOf,
   foldReactions,
-  belongsToCat,
   conversationRefs,
   mentionParts,
   relativeAge,
@@ -10,8 +9,6 @@ import {
   groupByAttention,
   inlineMarkdownParts,
   pullRequestStatusKeys,
-  trackedTags,
-  untrackedTags,
 } from "./src/attention.js";
 
 const cat = "22222222-2222-4222-8222-222222222222";
@@ -47,46 +44,6 @@ describe("attention groups", () => {
     expect(groupByAttention([item("a", "running")]).map((g) => g.id)).toEqual([
       "working",
     ]);
-  });
-});
-
-describe("Cat tracking tags", () => {
-  it("matches tagged workers and the Cat's own sub-conversations", () => {
-    expect(belongsToCat({ tags: { insidercat: cat } }, cat)).toBe(true);
-    expect(belongsToCat({ parent_conversation_id: cat }, cat)).toBe(true);
-    expect(belongsToCat({ tags: { insidercat: "other" } }, cat)).toBe(false);
-    expect(belongsToCat({ tags: { insidercat: cat } }, null)).toBe(false);
-  });
-
-  it("matches a Cat whichever way its id is written", () => {
-    const hex = cat.replace(/-/g, "");
-    expect(belongsToCat({ tags: { insidercat: cat } }, hex)).toBe(true);
-    expect(belongsToCat({ parent_conversation_id: hex }, cat)).toBe(true);
-    expect(belongsToCat({ tags: { insidercat: "other" } }, cat)).toBe(false);
-  });
-
-  it("adds and removes tracking without losing other tags", () => {
-    const tracked = trackedTags({ team: "web" }, cat);
-    expect(tracked).toEqual({
-      team: "web",
-      insidercat: cat,
-      insiderrole: "worker",
-    });
-    expect(Object.keys(tracked).every((key) => /^[a-z0-9]+$/.test(key))).toBe(
-      true,
-    );
-    expect(untrackedTags(tracked)).toEqual({ team: "web" });
-    expect(untrackedTags({ insiderrole: "reviewer", insidercat: cat })).toEqual(
-      { insiderrole: "reviewer" },
-    );
-    // Dropping the role would make this top-level conversation read as a Cat.
-    expect(
-      untrackedTags({
-        smolpaws: "insider",
-        insiderrole: "worker",
-        insidercat: cat,
-      }),
-    ).toEqual({ smolpaws: "insider", insiderrole: "worker" });
   });
 });
 

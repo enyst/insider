@@ -15,7 +15,6 @@ import {
   COLLAPSED_GROUPS,
   REACTION_EMOJI,
   askOf,
-  belongsToCat,
   conversationRefs,
   mentionParts,
   inlineMarkdownParts,
@@ -119,6 +118,8 @@ function requestBodySchema(schema, path) {
   );
 }
 
+// The coordinator takes the same launch fields as a conversation: a server
+// whose conversation route lacks them is too old for the Cat.
 function supportsControllerLaunch(schema) {
   const node = requestBodySchema(schema, "/api/conversations");
   return Boolean(
@@ -633,6 +634,8 @@ export function activate(host) {
             !discoveryReady ||
             state.uncertain ||
             state.controllerInvalid ||
+            // A new Cat starts a project: without Projects there is none.
+            (!state.controller && projectsOff) ||
             (!state.controller &&
               !state.newRequested &&
               (controllers.length > 1 || state.choosingProject));
@@ -642,10 +645,7 @@ export function activate(host) {
           action("new-cat").disabled =
             state.busy || state.uncertain || !discoveryReady;
           action("controller").disabled = state.busy || state.uncertain;
-          // A Cat's window belongs to its one project: choosing or starting
-          // another project happens on the project list.
-          role("projects-off").hidden =
-            !projectsOff || Boolean(state.controller) || state.newRequested;
+          role("projects-off").hidden = !projectsOff;
           role("picker").hidden =
             Boolean(state.controller) || state.newRequested;
           action("all-projects").hidden =
@@ -783,30 +783,16 @@ export function activate(host) {
         function renderBoard() {
           if (!alive) return;
           const controllerId = state.controller?.id;
-          // The board is one project: its conversations, or, on an Agent
-          // Server without Projects, the work this Cat started or tracks.
+          // The board is the Cat's project, as Agent Server groups it.
           const projectKey = boardProject && idKey(boardProject.id);
           const members =
-            projectKey && serverBoard?.projectKey === projectKey
+            controllerId && projectKey && serverBoard?.projectKey === projectKey
               ? serverBoard.conversations
-              : null;
-          const cards = !controllerId
-            ? []
-            : members
-              ? members
-                  .filter(
-                    (m) => idKey(m.conversation_id) !== idKey(controllerId),
-                  )
-                  .map((m) => boardCard(m))
-                  .filter((c) => !isController(c))
-              : board.filter(
-                  (c) =>
-                    !isController(c) &&
-                    idKey(c.id) !== idKey(controllerId) &&
-                    (projectKey
-                      ? idKey(c.tags?.project || "") === projectKey
-                      : belongsToCat(c, controllerId)),
-                );
+              : [];
+          const cards = members
+            .filter((m) => idKey(m.conversation_id) !== idKey(controllerId))
+            .map((m) => boardCard(m))
+            .filter((c) => !isController(c));
           const grouped = groupByAttention(cards);
           renderProjectHead(grouped);
           readPullRequests(cards);
@@ -924,7 +910,7 @@ export function activate(host) {
               : null;
           } catch (error) {
             if (!alive || generation !== serverBoardGeneration) return;
-            // Without the route (or the project), group from tags. Any
+            // Without the route (or the project) the board is empty. Any
             // other failure keeps the last answer until the next refresh.
             if (isNotFound(error)) serverBoard = null;
           }
@@ -1812,123 +1798,79 @@ export function activate(host) {
               );
               if (!profile || profile.agent_kind !== "openhands")
                 throw new Error(t("noProfile"));
-              const id = crypto.randomUUID();
-              // Reserve the ID before submission; a lost response can still be inspected.
-              state.controller = {
-                id,
-                tags: CONTROLLER_TAGS,
-                execution_status: "idle",
-              };
               submitted = true;
               const runtime =
                 runtimeInfo.available_conversation_runtimes?.includes("local")
                   ? { conversation_runtime: "local" }
                   : {};
-              // A project's coordinator gets its id from the server, which
-              // names it in the coordinator's <PROJECT> block.
-              const controllerSuffix = (identity) => ({
-                system_message_suffix_append: [
-                  buildRuntimeServicesSuffix(runtimeInfo),
-                  `<INSIDER_CONTROLLER>\nThe runtime identifies this conversation as the active Insider Cat controller. Backend: ${host.backend.id}. ${identity}\nThe Apps page shows the person this Cat's project: its conversations grouped by what they need, and its files. Canvas may relay voice requests into this same durable conversation. This conversation has only its configured profile tools; the voice transport is not an additional agent tool. No shared SmolPaws memory or scheduler is added by this App. Only claim operations supported by your actual tools.\n\n${INSIDER_INSTRUCTIONS}\n</INSIDER_CONTROLLER>`,
-                ]
-                  .filter(Boolean)
-                  .join("\n\n"),
-              });
-              const launch = {
-                conversation_id: id,
-                agent_profile_id: profile.id,
-                ...runtime,
-                tags: CONTROLLER_TAGS,
-                agent_launch_additions: controllerSuffix(
-                  `Controller ID: ${id}.`,
-                ),
-                ...creationPolicy(settings),
-              };
-              // With Projects, the server starts the Cat as the project's
-              // coordinator, which gives it the project tools; a Cat linked
-              // to a project afterwards would lack them. A server with
-              // Projects off answers 404, and the Cat works from tags.
-              // The projects routes are experimental and left out of the
+              // The server starts the Cat as the project's coordinator, which
+              // gives it the project tools, and picks its id, which it names
+              // in the coordinator's <PROJECT> block. After a lost response
+              // the Cat is found again by its tags. Projects off answers 404:
+              // the projects routes are experimental and left out of the
               // OpenAPI schema, so the 404 is the only signal.
-              let info = null;
-              let project = null;
-              if (!projectsOff) {
-                // The server picks the coordinator's id. After a lost
-                // response the Cat is found again by its tags, not by id.
-                const coordinatorLaunch = {
-                  ...launch,
-                  agent_launch_additions: controllerSuffix(
-                    "Controller ID: your conversation id, as the <PROJECT> block names it.",
-                  ),
-                };
-                delete coordinatorLaunch.conversation_id;
-                const reserved = state.controller;
-                state.controller = null;
-                try {
-                  project = await request("/api/projects", "POST", {
-                    name: projectNameFrom(text),
-                    description: text.slice(0, PROJECT_GOAL_MAX),
-                    coordinator: {
-                      ...coordinatorLaunch,
-                      working_dir: controllerWorkspace,
-                      title: t("cat"),
-                    },
-                  });
-                } catch (error) {
-                  if (isNotFound(error)) {
-                    projectsOff = true;
-                    state.controller = reserved;
-                  } else {
-                    // The server answered: a failed start leaves no project
-                    // and no Cat, so nothing is uncertain.
-                    if (httpStatus(error) !== undefined) submitted = false;
-                    throw error;
-                  }
-                }
-                // Once submitted, creation and its first message belong to
-                // the App, not this page. Navigation can replace the page
-                // while the same backend's request is still in flight.
-                if (disposed) return;
-                if (project) {
-                  // Known now, as a reserved id is: a failed read below
-                  // leaves the Cat to be found again, not lost.
-                  state.controller = {
-                    id: project.coordinator_conversation_id,
+              let project;
+              try {
+                project = await request("/api/projects", "POST", {
+                  name: projectNameFrom(text),
+                  description: text.slice(0, PROJECT_GOAL_MAX),
+                  coordinator: {
+                    agent_profile_id: profile.id,
+                    ...runtime,
                     tags: CONTROLLER_TAGS,
-                    execution_status: "idle",
-                  };
-                  info = await request(
-                    detailPath(project.coordinator_conversation_id),
-                  );
-                }
+                    agent_launch_additions: {
+                      system_message_suffix_append: [
+                        buildRuntimeServicesSuffix(runtimeInfo),
+                        `<INSIDER_CONTROLLER>\nThe runtime identifies this conversation as the active Insider Cat controller. Backend: ${host.backend.id}. Controller ID: your conversation id, as the <PROJECT> block names it.\nThe Apps page shows the person this Cat's project: its conversations grouped by what they need, and its files. Canvas may relay voice requests into this same durable conversation. This conversation has only its configured profile tools; the voice transport is not an additional agent tool. No shared SmolPaws memory or scheduler is added by this App. Only claim operations supported by your actual tools.\n\n${INSIDER_INSTRUCTIONS}\n</INSIDER_CONTROLLER>`,
+                      ]
+                        .filter(Boolean)
+                        .join("\n\n"),
+                    },
+                    ...creationPolicy(settings),
+                    working_dir: controllerWorkspace,
+                    title: t("cat"),
+                  },
+                });
+              } catch (error) {
+                // The server answered: a failed start leaves no project and
+                // no Cat, so nothing is uncertain.
+                if (httpStatus(error) !== undefined) submitted = false;
+                if (!isNotFound(error)) throw error;
+                // The page says Projects is off and links its switch.
+                projectsOff = true;
+                return;
               }
-              info ||= await request("/api/conversations", "POST", {
-                ...launch,
-                workspace: { working_dir: controllerWorkspace },
-                autotitle: false,
-                initial_message: { role: "user", content, run: true },
-              });
+              // Once submitted, creation and its first message belong to
+              // the App, not this page. Navigation can replace the page
+              // while the same backend's request is still in flight.
+              if (disposed) return;
+              // Known now: a failed read below leaves the Cat to be found
+              // again, not lost.
+              state.controller = {
+                id: project.coordinator_conversation_id,
+                tags: CONTROLLER_TAGS,
+                execution_status: "idle",
+              };
+              const info = await request(
+                detailPath(project.coordinator_conversation_id),
+              );
               state.controller = info;
               state.newRequested = false;
               createdController = true;
               rememberController();
               controllers = unique([...controllers, info]);
-              if (project) {
-                if (disposed) return;
-                if (project.id) {
-                  state.project = { id: project.id, name: project.name };
-                  if (alive) {
-                    projectNamesByCat.set(idKey(info.id), project.name);
-                    setBoardProject(project);
-                  }
-                }
-                // The coordinator starts idle; the first request follows.
-                await request(`${detailPath(info.id)}/events`, "POST", {
-                  role: "user",
-                  content: requestContent(),
-                  run: true,
-                });
+              if (disposed) return;
+              state.project = { id: project.id, name: project.name };
+              if (alive) {
+                projectNamesByCat.set(idKey(info.id), project.name);
+                setBoardProject(project);
               }
+              // The coordinator starts idle; the first request follows.
+              await request(`${detailPath(info.id)}/events`, "POST", {
+                role: "user",
+                content: requestContent(),
+                run: true,
+              });
               // Naming is cosmetic; failure must not turn an accepted message into a retry.
               if (alive)
                 void request(detailPath(info.id), "PATCH", {
