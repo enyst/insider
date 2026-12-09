@@ -938,7 +938,7 @@ describe("Insider Cat work board", () => {
   it.each([
     [
       "[Sent by [Lead](conversation:abc), the coordinator of your project, not by the user.]",
-      "message",
+      "agent_message",
       "[Sent by",
       "Another conversation",
     ],
@@ -950,7 +950,7 @@ describe("Insider Cat work board", () => {
     ],
     [
       "[Reply in [Lead](conversation:abc), a conversation in your project, to the user, who talks to it directly.]",
-      "user_turn",
+      "reply_to_user",
       "[Reply in",
       "Another conversation",
     ],
