@@ -107,37 +107,6 @@ export function groupByAttention(conversations) {
     .map(([id, items]) => ({ id, items }));
 }
 
-// Workers a Cat started or adopted carry the Cat's conversation ID.
-// Keys must stay lowercase alphanumeric for Agent Server tag validation.
-export const WORKER_CAT_TAG = "insidercat";
-export const WORKER_ROLE = "worker";
-
-/** True when this conversation is work tracked by the given Cat. */
-export const belongsToCat = (conversation, controllerId) =>
-  Boolean(controllerId) &&
-  [conversation?.tags?.[WORKER_CAT_TAG], conversation?.parent_conversation_id]
-    .filter(Boolean)
-    .some((id) => idKey(id) === idKey(controllerId));
-
-/** Tags that attach a conversation to a Cat, keeping its other tags. */
-export function trackedTags(tags, controllerId) {
-  return {
-    ...(tags || {}),
-    [WORKER_CAT_TAG]: controllerId,
-    insiderrole: tags?.insiderrole || WORKER_ROLE,
-  };
-}
-
-/** Tags that detach a conversation from its Cat, keeping its other tags. */
-export function untrackedTags(tags) {
-  const next = { ...(tags || {}) };
-  delete next[WORKER_CAT_TAG];
-  // Without a role, a top-level smolpaws:insider conversation reads as a Cat.
-  if (next.insiderrole === WORKER_ROLE && next.smolpaws !== "insider")
-    delete next.insiderrole;
-  return next;
-}
-
 const UUID_TEXT =
   /\b[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}\b/gi;
 /** Compare conversation IDs whether or not the API wrote them with dashes. */

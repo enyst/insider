@@ -179,9 +179,8 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-// The first request a new Cat receives: with Projects it follows the
-// project's creation as the Cat's first message, without it the creation
-// carries it.
+// The first request a new Cat receives: it follows the project's creation
+// as the Cat's first message.
 async function firstCatRequest(app) {
   let text;
   await waitFor(() => {
@@ -189,14 +188,12 @@ async function firstCatRequest(app) {
     const create = calls.find(
       (call) => call.method === "POST" && call.path === "/api/conversations",
     );
-    const sent =
-      create?.body.initial_message ||
-      calls.find(
-        (call) =>
-          call.method === "POST" &&
-          call.path ===
-            `/api/conversations/${create?.body.conversation_id}/events`,
-      )?.body;
+    const sent = calls.find(
+      (call) =>
+        call.method === "POST" &&
+        call.path ===
+          `/api/conversations/${create?.body.conversation_id}/events`,
+    )?.body;
     expect(sent).toBeTruthy();
     text = sent.content[0].text;
   });
@@ -245,9 +242,39 @@ describe("Insider Cat work board", () => {
         return { items: [controller, ...items], next_page_id: null };
       if (args.path === "/api/projects" && (args.method ?? "GET") === "GET")
         return { projects: [project] };
+      // Members are the listed conversations tagged with the project.
+      if (args.path === `/api/projects/${project.id}/conversations`)
+        return membersOf(
+          (
+            (await extra({ path: "/api/conversations/search" })) || {
+              items,
+            }
+          ).items,
+        );
       if (args.path === `/api/projects/${project.id}/artifacts`)
         return { artifacts: [] };
     };
+  // The project's members as Agent Server lists them: the conversations
+  // tagged with the project, with their turn, ask and resolved state.
+  const membersOf = (items) => ({
+    project_id: project.id,
+    coordinator: null,
+    conversations: items
+      .filter((c) => c.tags?.project === project.id.replace(/-/g, ""))
+      .map((c) => ({
+        conversation_id: c.id,
+        title: c.title,
+        execution_status: c.execution_status,
+        created_at: c.created_at,
+        updated_at: c.updated_at,
+        parent_conversation_id: c.parent_conversation_id,
+        ...Object.fromEntries(
+          ["turn", "ask", "resolved"]
+            .filter((key) => c.tags?.[key])
+            .map((key) => [key, c.tags[key]]),
+        ),
+      })),
+  });
 
   it("groups a project's work the way Agent Server does", async () => {
     // Insider's own rule would put an idle conversation that asked something
@@ -305,13 +332,9 @@ describe("Insider Cat work board", () => {
     );
   });
 
-  it("groups a project from tags on a server without the members list", async () => {
-    const asked = {
-      ...member(idle),
-      tags: { ...member(idle).tags, turn: "asked", ask: "Ship it?" },
-    };
+  it("shows no work when the server has no members list", async () => {
     const app = mountApp({
-      request: projectWorld([asked], ({ path }) => {
+      request: projectWorld([member(running)], ({ path }) => {
         if (path === `/api/projects/${project.id}/conversations`)
           throw Object.assign(new Error("HTTP request failed (404)"), {
             status: 404,
@@ -319,8 +342,11 @@ describe("Insider Cat work board", () => {
       }),
     });
     await waitFor(() =>
-      expect(groups(app)).toEqual([["needsYou", [idle.title]]]),
+      expect(app.container.querySelector(".cat-cards").textContent).toContain(
+        "This Cat's project has no other conversations yet.",
+      ),
     );
+    expect(groups(app)).toEqual([]);
   });
 
   it("groups the project's work by what it needs and shows idle work open", async () => {
@@ -765,36 +791,30 @@ describe("Insider Cat work board", () => {
     expect(await firstCatRequest(app)).not.toContain("Release 0.2");
   });
 
-  it("shows the Cat's own work on a backend without Projects", async () => {
-    const other = {
-      ...controller,
-      id: "66666666-6666-4666-8666-666666666666",
-      title: "Second Cat",
-    };
+  it("shows no work on a backend without Projects", async () => {
     const app = mountApp({
       request: ({ path }) => {
         if (path.startsWith("/api/conversations/search"))
           return {
-            items: [controller, other, running, worker],
+            items: [controller, running, worker],
             next_page_id: null,
           };
-        if (path === `/api/conversations/${other.id}`) return other;
+        if (path.startsWith("/api/projects"))
+          throw Object.assign(new Error("HTTP request failed (404)"), {
+            status: 404,
+          });
       },
     });
-    await waitFor(() => expect(find(app, "controller").options.length).toBe(3));
-    find(app, "controller").value = controller.id;
-    find(app, "controller").dispatchEvent(new Event("change"));
+    // The Cat's tagged workers are not a board: only a project is.
     await waitFor(() =>
-      expect(groups(app)).toEqual([["working", [running.title]]]),
+      expect(app.container.querySelector(".cat-cards").textContent).toContain(
+        "This Cat's project has no other conversations yet.",
+      ),
     );
-    // Resolving is a project's board state; there is no project here.
+    expect(groups(app)).toEqual([]);
     expect(
       app.container.querySelector('[data-action="resolve-worker"]'),
     ).toBeNull();
-    find(app, "controller").value = other.id;
-    find(app, "controller").dispatchEvent(new Event("change"));
-    expect(groups(app)).toEqual([]);
-    expect(app.container.querySelector(".cat-cards").textContent).not.toBe("");
   });
 
   it("moves a resolved card at once on a server-grouped board, and back on reopen", async () => {
@@ -1892,9 +1912,34 @@ describe("Insider Cat App", () => {
   });
 
   it("reads every page into the board and opens a conversation inside Canvas", async () => {
-    const mine = { insidercat: controller.id, insiderrole: "worker" };
+    const projectId = "77777777-7777-4777-8777-777777777777";
+    const mine = { project: projectId.replace(/-/g, "") };
     const app = mountApp({
       request: ({ path }) => {
+        if (path === "/api/projects")
+          return {
+            projects: [
+              {
+                id: projectId,
+                name: "Release",
+                coordinator_conversation_id: controller.id,
+              },
+            ],
+          };
+        if (path === `/api/projects/${projectId}/artifacts`)
+          return { artifacts: [] };
+        if (path === `/api/projects/${projectId}/conversations`)
+          return {
+            conversations: [
+              { ...worker, conversation_id: worker.id },
+              {
+                conversation_id: "ended",
+                title: "Another task",
+                execution_status: "finished",
+              },
+            ],
+          };
+        if (path.includes("/messages")) return { messages: [] };
         if (path.includes("page_id=next-page"))
           return {
             items: [
@@ -2029,39 +2074,47 @@ describe("Insider Cat App", () => {
     ).toHaveLength(1);
   });
 
-  it("starts the Cat at once and creates no project where Projects is off", async () => {
-    const app = mountApp({
-      request: async ({ path }) => {
-        if (path === "/api/projects")
-          throw Object.assign(new Error("HTTP request failed (404)"), {
-            status: 404,
-          });
-      },
-    });
-    await waitFor(() =>
+  it.each([
+    ["the server says so up front", () => true],
+    ["creating the project answers 404", (method) => method === "POST"],
+  ])(
+    "starts no Cat where Projects is off when %s, and says how to turn it on",
+    async (_, off) => {
+      const app = mountApp({
+        request: async ({ path, method }) => {
+          if (path === "/api/projects" && off(method))
+            throw Object.assign(new Error("HTTP request failed (404)"), {
+              status: 404,
+            });
+        },
+      });
+      await waitFor(() =>
+        expect(find(app, "workspace").value).toBe(worker.workspace.working_dir),
+      );
+      draft(app, "Explain this work.");
+      click(app, "send");
+      await waitFor(() =>
+        expect(
+          app.container.querySelector('[data-role="projects-off"]').hidden,
+        ).toBe(false),
+      );
+      await waitFor(() => expect(find(app, "send").disabled).toBe(false));
+      expect(find(app, "projects-settings").getAttribute("href")).toBe(
+        "/settings/experimental",
+      );
+      // No plain Cat outside a project: nothing else was created or sent.
       expect(
-        app.container.querySelector('[data-role="projects-off"]').hidden,
-      ).toBe(false),
-    );
-    draft(app, "Explain this work.");
-    click(app, "send");
-    await waitFor(() => expect(find(app, "send").disabled).toBe(false));
-    const calls = app.request.mock.calls.map(([call]) => call);
-    const create = calls.find(
-      (call) => call.method === "POST" && call.path === "/api/conversations",
-    );
-    expect(create.body.initial_message).toMatchObject({ run: true });
-    expect(
-      calls.some(
-        (call) => call.method === "POST" && call.path === "/api/projects",
-      ),
-    ).toBe(false);
-    expect(
-      calls.some((call) =>
-        /\/api\/conversations\/[^/]+\/events$/.test(call.path),
-      ),
-    ).toBe(false);
-  });
+        app.request.mock.calls.some(
+          ([call]) =>
+            call.method === "POST" &&
+            (call.path === "/api/conversations" ||
+              /\/api\/conversations\/[^/]+\/events$/.test(call.path)),
+        ),
+      ).toBe(false);
+      expect(find(app, "draft").value).toBe("Explain this work.");
+      expect(find(app, "checked").hidden).toBe(true);
+    },
+  );
 
   it("starts no Cat and keeps the draft when its project cannot be created", async () => {
     const app = mountApp({
@@ -2095,34 +2148,6 @@ describe("Insider Cat App", () => {
     );
     expect(find(app, "draft").value).toBe("Explain this work.");
     await waitFor(() => expect(find(app, "send").disabled).toBe(false));
-  });
-
-  it("starts the Cat once, outside projects, when creating its project answers 404", async () => {
-    const app = mountApp({
-      request: async ({ path, method }) => {
-        if (path === "/api/projects" && method === "POST")
-          throw Object.assign(new Error("HTTP request failed (404)"), {
-            status: 404,
-          });
-      },
-    });
-    await waitFor(() =>
-      expect(find(app, "workspace").value).toBe(worker.workspace.working_dir),
-    );
-    draft(app, "Explain this work.");
-    click(app, "send");
-    await waitFor(() => expect(find(app, "send").disabled).toBe(false));
-    const calls = app.request.mock.calls.map(([call]) => call);
-    const creates = calls.filter(
-      (call) => call.method === "POST" && call.path === "/api/conversations",
-    );
-    expect(creates).toHaveLength(1);
-    expect(creates[0].body.initial_message).toMatchObject({ run: true });
-    expect(
-      calls.some((call) =>
-        /\/api\/conversations\/[^/]+\/events$/.test(call.path),
-      ),
-    ).toBe(false);
   });
 
   it("adds only its owning backend's advertised runtime context without replacing the active profile", async () => {
