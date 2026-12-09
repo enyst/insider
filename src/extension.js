@@ -184,8 +184,8 @@ function messageText(event) {
             role: "user",
             text,
             sender,
-            // The person's own words, copied from a project conversation.
-            person: kind === "user_message",
+            // The person's own words or reaction, copied from a project conversation.
+            person: kind === "user_message" || kind === "user_reaction",
           }
         : {
             id: event.id,

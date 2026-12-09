@@ -981,6 +981,12 @@ describe("Insider Cat work board", () => {
       "You, in another conversation",
     ],
     [
+      "[Reaction from the user in [Lead](conversation:abc), a conversation in your project. For your awareness.]",
+      "user_reaction",
+      "[Reaction from",
+      "You, in another conversation",
+    ],
+    [
       "[Paused by the user: [Lead](conversation:abc), a conversation in your project that was working on your request.]",
       "paused",
       "[Paused by",
