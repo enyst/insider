@@ -31,13 +31,12 @@ grants or a skill loader. The profile supplies the model, credentials, and
 available tools. The App does not add worker-management tools, shared memory,
 or a scheduler.
 
-Work tracked by a Cat carries `insidercat: <controller ID>` and
-`insiderrole: worker`; the Cat's own sub-conversations count through
-`parent_conversation_id`. The Projects page groups loaded work by execution
-state (needs you, working, finished, idle, other) and can narrow it to one Cat's
-work. Its Track control sends a conversation-metadata `PATCH` that replaces the
-tag set, so it re-sends existing tags. Tracking does not message or run the
-tracked conversation.
+A new Cat is always an Agent Server project's coordinator: the App creates it
+with `POST /api/projects` and sends the first request to it afterwards. The
+board is that project's members, read from
+`GET /api/projects/{id}/conversations` and grouped by the attention the server
+reports. A server with Projects off answers 404; the App then starts no Cat and
+links Settings › Experimental.
 
 Resolve and Reopen are a project's board state, so they appear only on a
 project's board and call `POST /api/projects/{id}/conversations/{cid}/resolve`
@@ -62,8 +61,8 @@ coordinate work; browser API availability is not equivalent to an agent tool.
 
 The App discovers controllers across all list pages, verifies their tags before
 sending follow-ups, and keeps requests bound to the host's owning backend.
-Creation reserves an ID before submission so a lost response can be investigated
-without blindly creating another conversation. A request receipt establishes
+The server picks a new Cat's id; after a lost response the App finds the Cat
+again by its tags instead of blindly creating another. A request receipt establishes
 acceptance, not task completion.
 
 The panel reads recent saved MessageEvents and FinishAction messages. It does

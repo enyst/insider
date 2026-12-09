@@ -89,10 +89,10 @@ dependencies or run a build.
 - Group loaded work by what it needs from you: **Needs you** (approval
   requests, paused, errors, stuck), **Working**, **Idle** (ended or never run,
   not resolved: check it), **Resolved** (done), which starts collapsed, and
-  **Other** for any other state. Once a
-  Cat is chosen, **This Cat's work** narrows the list to conversations tracked by that Cat: workers it tagged
-  with `insidercat`, ones you added with **Track with Cat**, and its own
-  sub-conversations. Tracking only edits tags; it never messages the work.
+  **Other** for any other state. The board shows the chosen Cat's Agent
+  Server project: its conversations, grouped the way the server groups them.
+  Insider needs Projects on (Settings › Experimental); without it, a new Cat
+  is not started and the page links that switch.
 - **Resolve** marks work as done with the shared `resolved: user` tag;
   **Reopen** removes it. Resolved work moves to a collapsed **Resolved** group
   unless it needs you again (approval, paused, error, stuck) or is running
@@ -160,8 +160,8 @@ dependencies or run a build.
 Selecting a worker provides context to the Cat; it does not send that worker a
 message. Coordination depends on the tools supplied by the chosen profile. This
 App adds no worker dispatcher, scheduler, or shared SmolPaws memory; the
-skill asks the Cat to tag workers it starts so the page can track them, to
-delegate substantial work to those conversations, and to open each written
+skill asks the Cat to delegate substantial work to its project's
+conversations, and to open each written
 message by naming itself and noting that it approves nothing.
 
 Drafts survive navigation while the App remains active. They are not saved
